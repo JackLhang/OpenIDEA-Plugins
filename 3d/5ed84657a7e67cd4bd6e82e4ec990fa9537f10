@@ -1,0 +1,43 @@
+openidea-sql-column-hover/src/catalog.rs
+  s_dacae28cbcff10::t_790f73a67a0ec0 1-387
+openidea-sql-column-hover/src/ddl.rs
+  s_dacae28cbcff10::t_7978c4cc6730b6 1-430
+openidea-sql-highlight/Cargo.lock
+  s_dacae28cbcff10::t_3244b42fb10c39 1-337
+php-instance-goto/.gitignore
+  s_55ffb4dc96d678::t_4351c599c59df6 1-4
+php-instance-goto/src/lib.rs
+  s_a95774581108be::t_81372e9b3f991a 1-1845
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d5ed84657a7e67cd4bd6e82e4ec990fa9537f10",
+  "prompts": {},
+  "sessions": {
+    "s_55ffb4dc96d678": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "c5917934-91aa-4586-897c-c493355de121",
+        "model": "auto-smart"
+      },
+      "human_author": "LQAD\\hlliu1 <hlliu1@leqee.com>"
+    },
+    "s_a95774581108be": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "723221db-d43d-4403-bc87-ada13695f669",
+        "model": "auto-smart"
+      },
+      "human_author": "LQAD\\hlliu1 <hlliu1@leqee.com>"
+    },
+    "s_dacae28cbcff10": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "1fb6e680-2a36-4a90-8ca7-23b641017cfe",
+        "model": "auto-smart"
+      },
+      "human_author": "LQAD\\hlliu1 <hlliu1@leqee.com>"
+    }
+  }
+}
