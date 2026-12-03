@@ -1,0 +1,17 @@
+id = "leqee.php-instance-goto"
+name = "PHP Instance Goto"
+version = "0.1.0"
+description = "Go to Definition for Class::getInstance()->method() chains, including methods after the first call such as selectInTable()->addCondition()->queryForRows()."
+authors = ["omsbrand"]
+license = "Apache-2.0"
+change-notes = "0.1.0 — jump from a getInstance()/getSlaveInstance() chain to the method on that class, its parent, or a trait it uses."
+categories = ["languages"]
+engines.openidea = "^1.0"
+wasm = "dist/plugin.wasm"
+
+[capabilities]
+required = ["project.read"]
+
+[[contributes.providers]]
+kinds = ["definition", "line-markers"]
+languages = ["php"]

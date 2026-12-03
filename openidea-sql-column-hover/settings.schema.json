@@ -1,0 +1,28 @@
+{
+  "properties": {
+    "dataSourceName": {
+      "type": "string",
+      "title": "数据源名称",
+      "default": "pre",
+      "description": "悬停卡片第一行。选择数据源之后会记住你填写的名称。"
+    },
+    "connectionKey": {
+      "type": "string",
+      "title": "config.php 连接键",
+      "default": "",
+      "description": "$config['pdo'] 里的键。选择数据源命令会记住它。"
+    },
+    "schemas": {
+      "type": "string",
+      "title": "架构",
+      "default": "oms,omsbrand,omssync,wmsclient",
+      "description": "逗号分隔。刷新时从这些架构读取表和列。"
+    },
+    "configFile": {
+      "type": "string",
+      "title": "配置文件",
+      "default": "config/config.php",
+      "description": "相对项目根目录的 PHP 配置，用来读取连接，不保存密码。"
+    }
+  }
+}

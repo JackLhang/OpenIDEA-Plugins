@@ -1,0 +1,6 @@
+# crates.io is reached through a mirror so `cargo test` can resolve serde.
+[source.crates-io]
+replace-with = "ustc"
+
+[source.ustc]
+registry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"

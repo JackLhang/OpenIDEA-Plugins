@@ -1,0 +1,23 @@
+[package]
+name = "openidea-plugin-php-auto-import"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Suggest a PHP class and insert its use statement."
+
+[workspace]
+exclude = ["third_party/openidea-plugin"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# OpenIDEA v0.1.49 SDK, vendored under third_party.
+openidea-plugin = { path = "third_party/openidea-plugin" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"

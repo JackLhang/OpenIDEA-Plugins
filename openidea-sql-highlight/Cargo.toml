@@ -1,0 +1,22 @@
+[package]
+name = "openidea-plugin-sql-highlight"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Color SQL keywords and table names inside PHP and SQL files."
+
+[workspace]
+
+[lib]
+name = "plugin"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+openidea-plugin = { git = "https://github.com/l0ng-ai/openidea", tag = "v0.1.49" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"

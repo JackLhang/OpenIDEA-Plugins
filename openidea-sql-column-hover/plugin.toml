@@ -1,0 +1,30 @@
+id = "omsbrand.sql-column-hover"
+name = "SQL 列悬停"
+version = "0.2.0"
+description = "在 PHP 或 SQL 里输入列名时提示表、类型和注释，悬停时显示数据源、架构和 ALTER 语句。"
+license = "Apache-2.0"
+categories = ["tools"]
+engines.openidea = "^1.4"
+wasm = "dist/plugin.wasm"
+activation = ["on-language:php", "on-language:sql"]
+
+[capabilities]
+required = ["project.read", "storage"]
+optional = ["process:php"]
+
+[[contributes.commands]]
+id = "pick-source"
+title = "SQL 列悬停: 选择数据源"
+category = "SQL 列悬停"
+
+[[contributes.commands]]
+id = "refresh"
+title = "SQL 列悬停: 刷新表结构"
+category = "SQL 列悬停"
+
+[[contributes.providers]]
+kinds = ["hover", "completion"]
+languages = ["php", "sql"]
+
+[contributes.settings]
+schema = "settings.schema.json"

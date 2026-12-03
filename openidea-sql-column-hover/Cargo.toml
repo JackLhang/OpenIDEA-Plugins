@@ -1,0 +1,24 @@
+[package]
+name = "openidea-plugin-sql-column-hover"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Hover a SQL column to show its data source, schema, comment and ALTER statement."
+
+[workspace]
+
+[lib]
+name = "plugin"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+openidea-plugin = { git = "https://github.com/l0ng-ai/openidea", tag = "v0.1.49" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"

@@ -1,0 +1,26 @@
+[package]
+name = "openidea-plugin-php-instance-goto"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Jump from PHP Class::getInstance()->method() to the method declaration."
+
+# A plugin builds on its own (target wasm32-wasip2), outside any IDE workspace.
+[workspace]
+exclude = ["third_party/openidea-plugin"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Tag v0.1.49 of https://github.com/l0ng-ai/openidea (sdk/rust/openidea-plugin), vendored
+# because cloning that repository timed out. The quickstart form is:
+# openidea-plugin = { git = "https://github.com/l0ng-ai/openidea", tag = "v0.1.49" }
+openidea-plugin = { path = "third_party/openidea-plugin" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"
