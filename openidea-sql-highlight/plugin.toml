@@ -1,6 +1,6 @@
 id = "omsbrand.sql-highlight"
 name = "SQL 着色"
-version = "0.1.0"
+version = "0.1.2"
 description = "把 PHP 字符串里的 SQL 注入为 SQL，交给 sqls。关键字着蓝色，表名着属性紫色。"
 license = "Apache-2.0"
 categories = ["tools"]

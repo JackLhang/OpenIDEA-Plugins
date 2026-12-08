@@ -5,11 +5,20 @@ use openidea_plugin::{Position, Range};
 
 use crate::catalog::Catalog;
 use crate::ddl::ColumnMeta;
-use crate::sql_ref::{FieldPrefix, TableRef, extract_statement, field_prefix, is_sql_context, parse_tables};
+use crate::sql_ref::{
+    FieldPrefix, TableRef, caret_in_php_sql, extract_statement, field_prefix, is_sql_context,
+    parse_tables,
+};
 
 const MAX_ITEMS: usize = 200;
 
-pub fn items(text: &str, line: u32, character: u32, catalog: &Catalog) -> Vec<CompletionItem> {
+pub fn items(
+    text: &str,
+    line: u32,
+    character: u32,
+    catalog: &Catalog,
+    in_php: bool,
+) -> Vec<CompletionItem> {
     let Some(row) = text
         .split('\n')
         .nth(line as usize)
@@ -21,6 +30,12 @@ pub fn items(text: &str, line: u32, character: u32, catalog: &Catalog) -> Vec<Co
         return Vec::new();
     };
     if prefix.qualifiers.is_empty() && prefix.prefix.is_empty() {
+        return Vec::new();
+    }
+    // PHP above a query is still PHP. When the query is the first statement,
+    // the window below the caret includes it; column items would then sort
+    // ahead of keywords such as if, foreach and return.
+    if in_php && !caret_in_php_sql(text, line, character) {
         return Vec::new();
     }
     let statement = statement_at(text, line);
@@ -198,7 +213,7 @@ mod tests {
     #[test]
     fn alias_prefix_matches_the_screenshot() {
         let sql = "SELECT s.p\nFROM shop s\n";
-        let found = items(sql, 0, 10, &shop());
+        let found = items(sql, 0, 10, &shop(), false);
         assert_eq!(
             found
                 .iter()
@@ -228,7 +243,7 @@ mod tests {
     #[test]
     fn a_bare_prefix_uses_tables_in_the_statement() {
         let sql = "SELECT p FROM shop s";
-        let found = items(sql, 0, 8, &shop());
+        let found = items(sql, 0, 8, &shop(), false);
         assert_eq!(found.len(), 3);
         assert_eq!(found[0].label, "party_id");
     }
@@ -236,7 +251,7 @@ mod tests {
     #[test]
     fn a_dot_with_no_letters_lists_the_alias_table() {
         let sql = "SELECT s.\nFROM shop s";
-        let found = items(sql, 0, 9, &shop());
+        let found = items(sql, 0, 9, &shop(), false);
         assert_eq!(found.len(), 4);
         assert_eq!(found[0].label, "id");
     }
@@ -244,7 +259,7 @@ mod tests {
     #[test]
     fn schema_and_table_narrow_the_columns() {
         let sql = "SELECT oms.shop.p FROM oms.shop";
-        let found = items(sql, 0, 17, &shop());
+        let found = items(sql, 0, 17, &shop(), false);
         assert_eq!(found.len(), 3);
         assert_eq!(found[0].label, "party_id");
     }
@@ -252,6 +267,35 @@ mod tests {
     #[test]
     fn php_outside_a_query_is_not_completed() {
         let sql = "echo $row;";
-        assert!(items(sql, 0, 9, &shop()).is_empty());
+        assert!(items(sql, 0, 9, &shop(), false).is_empty());
+    }
+
+    #[test]
+    fn php_before_the_first_query_does_not_offer_columns() {
+        let src = "\
+public function getPlatformOrderType($platformOrderId, $partyId)
+{
+    p
+    $sql = \"SELECT order_from FROM shop WHERE status = 'NOR'\";
+}
+";
+        let row = src.lines().nth(2).unwrap();
+        let character = (row.find('p').unwrap() + 1) as u32;
+        assert!(items(src, 2, character, &shop(), true).is_empty());
+    }
+
+    #[test]
+    fn php_inside_the_first_query_still_offers_columns() {
+        let src = "\
+public function getPlatformOrderType($platformOrderId, $partyId)
+{
+    $sql = \"SELECT p FROM shop WHERE status = 'NOR'\";
+}
+";
+        let row = src.lines().nth(2).unwrap();
+        let character = (row.find(" p ").unwrap() + 2) as u32;
+        let found = items(src, 2, character, &shop(), true);
+        assert_eq!(found.len(), 3);
+        assert_eq!(found[0].label, "party_id");
     }
 }

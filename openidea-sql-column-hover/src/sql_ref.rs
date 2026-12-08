@@ -320,10 +320,13 @@ fn statement_has_sql(statement: &str) -> bool {
 }
 
 fn strip_strings(sql: &str) -> String {
+    // Single quotes are SQL string literals (`'NOR'`, `'FROM fake'`). Double quotes
+    // stay: in PHP they wrap the query, and stripping a one-line `"SELECT … FROM t"`
+    // would delete the only copy of the table name.
     let mut out = String::with_capacity(sql.len());
     let mut chars = sql.chars().peekable();
     while let Some(ch) = chars.next() {
-        if ch != '\'' && ch != '"' {
+        if ch != '\'' {
             out.push(ch);
             continue;
         }
@@ -648,6 +651,226 @@ fn previous_is_plain_ident(line: &str, start: usize) -> bool {
     !is_keyword(&word)
 }
 
+/// True when the caret is inside a PHP string or heredoc whose statement is SQL.
+///
+/// Column completion must not run on the PHP above a query. If that query is the
+/// first statement in the method, the statement window includes it, and column
+/// names then sort ahead of PHP keywords (`if`, `foreach`, `return`, …).
+pub fn caret_in_php_sql(text: &str, line: u32, character: u32) -> bool {
+    let Some(at) = offset_at(text, line, character) else {
+        return false;
+    };
+    let bytes = text.as_bytes();
+    let mut i = 0usize;
+    let mut stmt_start = 0usize;
+    let mut in_target = false;
+    while i < bytes.len() {
+        if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            i = scan_line_end(bytes, i);
+            continue;
+        }
+        if bytes[i] == b'#' {
+            i = scan_line_end(bytes, i);
+            continue;
+        }
+        if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i = scan_block_comment_end(bytes, i);
+            continue;
+        }
+        if bytes[i] == b'\'' || bytes[i] == b'"' {
+            let (end, interior_start, interior_end) = scan_quoted(bytes, i, bytes[i]);
+            if at >= interior_start && at < interior_end {
+                in_target = true;
+            }
+            i = end.max(i + 1);
+            continue;
+        }
+        if bytes[i] == b'<' && bytes.get(i + 1) == Some(&b'<') && bytes.get(i + 2) == Some(&b'<')
+        {
+            if let Some((end, interior_start, interior_end)) = scan_heredoc(bytes, i) {
+                if at >= interior_start && at < interior_end {
+                    in_target = true;
+                }
+                i = end.max(i + 1);
+                continue;
+            }
+        }
+        if bytes[i] == b';' {
+            if in_target {
+                return strings_have_sql(text, stmt_start, i);
+            }
+            stmt_start = i + 1;
+        }
+        i += 1;
+    }
+    in_target && strings_have_sql(text, stmt_start, text.len())
+}
+
+/// SQL keywords count only inside the statement's strings, so a PHP name like
+/// `$select` does not make the next quoted word a query.
+fn strings_have_sql(text: &str, from: usize, to: usize) -> bool {
+    let bytes = text.as_bytes();
+    let to = to.min(bytes.len());
+    let mut i = from.min(to);
+    let mut bodies = String::new();
+    while i < to {
+        if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            i = scan_line_end(bytes, i).min(to);
+            continue;
+        }
+        if bytes[i] == b'#' {
+            i = scan_line_end(bytes, i).min(to);
+            continue;
+        }
+        if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i = scan_block_comment_end(bytes, i).min(to);
+            continue;
+        }
+        if bytes[i] == b'\'' || bytes[i] == b'"' {
+            let (end, interior_start, interior_end) = scan_quoted(bytes, i, bytes[i]);
+            let start = interior_start.min(to);
+            let stop = interior_end.min(to);
+            if stop > start {
+                bodies.push(' ');
+                bodies.push_str(&text[start..stop]);
+            }
+            i = end.max(i + 1).min(to);
+            continue;
+        }
+        if bytes[i] == b'<' && bytes.get(i + 1) == Some(&b'<') && bytes.get(i + 2) == Some(&b'<')
+        {
+            if let Some((end, interior_start, interior_end)) = scan_heredoc(bytes, i) {
+                let start = interior_start.min(to);
+                let stop = interior_end.min(to);
+                if stop > start {
+                    bodies.push(' ');
+                    bodies.push_str(&text[start..stop]);
+                }
+                i = end.max(i + 1).min(to);
+                continue;
+            }
+        }
+        i += 1;
+    }
+    statement_has_sql(&bodies)
+}
+
+fn offset_at(text: &str, line: u32, character: u32) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut line_no = 0u32;
+    let mut start = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'\n' {
+            if line_no == line {
+                let row = text[start..i].trim_end_matches('\r');
+                return Some(start + byte_offset(row, character).min(row.len()));
+            }
+            line_no += 1;
+            i += 1;
+            start = i;
+            continue;
+        }
+        i += 1;
+    }
+    if line_no == line {
+        let row = text[start..].trim_end_matches('\r');
+        return Some(start + byte_offset(row, character).min(row.len()));
+    }
+    None
+}
+
+fn scan_quoted(bytes: &[u8], start: usize, quote: u8) -> (usize, usize, usize) {
+    let mut i = start + 1;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            i += 1;
+            if i < bytes.len() {
+                i += 1;
+            }
+            continue;
+        }
+        if bytes[i] == quote {
+            return (i + 1, start + 1, i);
+        }
+        i += 1;
+    }
+    (bytes.len(), start + 1, bytes.len())
+}
+
+fn scan_heredoc(bytes: &[u8], start: usize) -> Option<(usize, usize, usize)> {
+    let mut i = start + 3;
+    let quoted = matches!(bytes.get(i), Some(b'\'' | b'"'));
+    let quote = if quoted { bytes[i] } else { 0 };
+    if quoted {
+        i += 1;
+    }
+    if i >= bytes.len() || !is_ident_start(bytes[i] as char) {
+        return None;
+    }
+    let label_start = i;
+    i += 1;
+    while i < bytes.len() && is_ident_continue(bytes[i] as char) {
+        i += 1;
+    }
+    let label = &bytes[label_start..i];
+    if quoted {
+        if bytes.get(i) != Some(&quote) {
+            return None;
+        }
+        i += 1;
+    }
+    if bytes.get(i) == Some(&b'\r') {
+        i += 1;
+    }
+    if bytes.get(i) != Some(&b'\n') {
+        return None;
+    }
+    i += 1;
+    let body = i;
+    while i < bytes.len() {
+        let line_start = i;
+        while i < bytes.len() && bytes[i] != b'\n' && bytes[i] != b'\r' {
+            i += 1;
+        }
+        let mut line = &bytes[line_start..i];
+        while line.first().is_some_and(|b| b.is_ascii_whitespace()) {
+            line = &line[1..];
+        }
+        while line.last().is_some_and(|b| b.is_ascii_whitespace()) {
+            line = &line[..line.len() - 1];
+        }
+        let closed = line == label || (line.last() == Some(&b';') && &line[..line.len() - 1] == label);
+        if closed {
+            return Some((scan_line_end(bytes, line_start), body, line_start));
+        }
+        let next = scan_line_end(bytes, line_start);
+        if next == line_start {
+            break;
+        }
+        i = next;
+    }
+    Some((bytes.len(), body, bytes.len()))
+}
+
+fn scan_line_end(bytes: &[u8], start: usize) -> usize {
+    match bytes[start..].iter().position(|&b| b == b'\n') {
+        Some(i) => start + i + 1,
+        None => bytes.len(),
+    }
+}
+
+fn scan_block_comment_end(bytes: &[u8], start: usize) -> usize {
+    let mut i = start + 2;
+    while i + 1 < bytes.len() {
+        if bytes[i] == b'*' && bytes[i + 1] == b'/' {
+            return i + 2;
+        }
+        i += 1;
+    }
+    bytes.len()
+}
+
 fn in_line_comment(line: &str, at: usize) -> bool {
     let head = &line[..at];
     if head.find("--").is_some() {
@@ -786,5 +1009,43 @@ mod tests {
         assert!(field_prefix(quoted, utf16_len(quoted) - 1).is_none());
         assert!(field_prefix("$sql = $party", utf16_len("$sql = $party")).is_none());
         assert!(field_prefix("SELECT -- party", utf16_len("SELECT -- party")).is_none());
+    }
+
+    fn at_end_of(src: &str, line_index: usize, needle: &str) -> u32 {
+        let line = src.lines().nth(line_index).unwrap();
+        (line.find(needle).unwrap() + needle.len()) as u32
+    }
+
+    #[test]
+    fn caret_before_the_methods_first_query_is_not_sql() {
+        let src = "\
+public function getPlatformOrderType($platformOrderId, $partyId)
+{
+    if
+    $sql = \"SELECT order_from FROM oms.origin_order WHERE status = 'NOR'\";
+}
+";
+        assert!(!caret_in_php_sql(src, 2, at_end_of(src, 2, "if")));
+        assert!(caret_in_php_sql(src, 3, at_end_of(src, 3, "order_from")));
+    }
+
+    #[test]
+    fn caret_on_the_same_line_before_the_quote_is_not_sql() {
+        let src = "public function f()\n{\n    if ($sql = \"SELECT p FROM shop\");\n}\n";
+        assert!(!caret_in_php_sql(src, 2, at_end_of(src, 2, "if")));
+        assert!(caret_in_php_sql(src, 2, at_end_of(src, 2, "SELECT p")));
+    }
+
+    #[test]
+    fn a_plain_string_before_the_query_is_not_sql() {
+        let src = "<?php\n$name = \"party\";\n$sql = \"SELECT party_id FROM shop\";\n";
+        assert!(!caret_in_php_sql(src, 1, at_end_of(src, 1, "party")));
+        assert!(caret_in_php_sql(src, 2, at_end_of(src, 2, "party_id")));
+    }
+
+    #[test]
+    fn concatenated_sql_fragments_stay_one_statement() {
+        let src = "$sql = \"SELECT \"\n    . \"p FROM shop\";\n";
+        assert!(caret_in_php_sql(src, 1, at_end_of(src, 1, "\"p")));
     }
 }

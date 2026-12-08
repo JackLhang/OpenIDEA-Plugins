@@ -56,6 +56,10 @@ fn sql_spans(language: &str, text: &str) -> Vec<(usize, usize)> {
     Vec::new()
 }
 
+/// Host keeps 32 SQL injection documents. Later ranges are dropped for sqls
+/// and for the editor's embedded SQL highlighting.
+const MAX_INJECTIONS: usize = 32;
+
 /// PHP string interiors that look like SQL. `.sql` files are already SQL, so
 /// injecting `sql` into them would be ignored. The host keeps at most 1,000
 /// ranges per document.
@@ -63,25 +67,38 @@ pub fn injection_spans(language: &str, text: &str) -> Vec<(usize, usize)> {
     if !language.eq_ignore_ascii_case("php") {
         return Vec::new();
     }
-    // The host gives each range its own SQL document and keeps 32 of them.
-    // A PHP file full of queries overflows that, and every statement after the
-    // 32nd is left as a plain PHP string. Two SQL strings separated only by
-    // `";  ...  $next = "` are one quoted gap, so they can share a document
-    // and the later statement is still highlighted.
-    let mut spans = merge_quoted_gaps(text.as_bytes(), php_strings(text));
+    // Prefer concatenations, then `$sql = "..."; $next = "` bridges, and only
+    // then wider quote gaps — so a method's `$sql =` stays outside the SQL
+    // range when there is room under the 32-document budget.
+    let mut spans = pack_injections(text.as_bytes(), php_strings(text), MAX_INJECTIONS);
     spans.truncate(1_000);
     spans
 }
 
-/// Join SQL spans when the only text between them is one PHP quote pair:
-/// the closing quote of the previous string and the opening quote of the next.
-fn merge_quoted_gaps(bytes: &[u8], spans: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+/// Always join concatenations (`" . "`). Join costlier gaps only while over `limit`.
+fn pack_injections(bytes: &[u8], spans: Vec<(usize, usize)>, limit: usize) -> Vec<(usize, usize)> {
+    let mut spans = merge_cost_at_most(bytes, spans, 0);
+    while spans.len() > limit {
+        let before = spans.len();
+        spans = merge_one_cheapest(bytes, spans, 1);
+        if spans.len() == before {
+            break;
+        }
+    }
+    spans
+}
+
+fn merge_cost_at_most(
+    bytes: &[u8],
+    spans: Vec<(usize, usize)>,
+    max_cost: u8,
+) -> Vec<(usize, usize)> {
     let Some((mut start, mut end)) = spans.first().copied() else {
         return Vec::new();
     };
     let mut out = Vec::with_capacity(spans.len());
     for &(next_start, next_end) in spans.iter().skip(1) {
-        if quoted_gap(&bytes[end..next_start]) {
+        if gap_merge_cost(&bytes[end..next_start]) <= max_cost {
             end = next_end;
         } else {
             out.push((start, end));
@@ -93,14 +110,92 @@ fn merge_quoted_gaps(bytes: &[u8], spans: Vec<(usize, usize)>) -> Vec<(usize, us
     out
 }
 
-fn quoted_gap(gap: &[u8]) -> bool {
+fn merge_one_cheapest(bytes: &[u8], mut spans: Vec<(usize, usize)>, min_cost: u8) -> Vec<(usize, usize)> {
+    let mut best: Option<(usize, u8)> = None;
+    for i in 0..spans.len().saturating_sub(1) {
+        let cost = gap_merge_cost(&bytes[spans[i].1..spans[i + 1].0]);
+        if cost < min_cost || cost == 255 {
+            continue;
+        }
+        if best.is_none_or(|(_, c)| cost < c) {
+            best = Some((i, cost));
+            if cost == min_cost {
+                break;
+            }
+        }
+    }
+    if let Some((i, _)) = best {
+        spans[i].1 = spans[i + 1].1;
+        spans.remove(i + 1);
+    }
+    spans
+}
+
+fn gap_merge_cost(gap: &[u8]) -> u8 {
     let (Some(&quote), Some(&last)) = (gap.first(), gap.last()) else {
-        return false;
+        return 255;
     };
     if (quote != b'"' && quote != b'\'') || last != quote {
+        return 255;
+    }
+    if gap.iter().filter(|byte| **byte == quote).count() != 2 {
+        return 255;
+    }
+    let middle: Vec<u8> = gap[1..gap.len() - 1]
+        .iter()
+        .copied()
+        .filter(|byte| !byte.is_ascii_whitespace())
+        .collect();
+    if middle == b"." {
+        return 0;
+    }
+    if assignment_bridge(&middle) {
+        return 1;
+    }
+    // A method / block between queries: merging swallows the PHP caret.
+    if middle.contains(&b'{')
+        || middle.contains(&b'}')
+        || byte_word(&middle, b"function")
+        || byte_word(&middle, b"class")
+    {
+        return 200;
+    }
+    50
+}
+
+fn assignment_bridge(middle: &[u8]) -> bool {
+    if middle.first() != Some(&b';') {
         return false;
     }
-    gap.iter().filter(|byte| **byte == quote).count() == 2
+    let rest = &middle[1..];
+    if rest.first() != Some(&b'$') {
+        return false;
+    }
+    let mut i = 1;
+    if i >= rest.len() || !(rest[i].is_ascii_alphabetic() || rest[i] == b'_') {
+        return false;
+    }
+    i += 1;
+    while i < rest.len() && (rest[i].is_ascii_alphanumeric() || rest[i] == b'_') {
+        i += 1;
+    }
+    &rest[i..] == b"="
+}
+
+fn byte_word(hay: &[u8], word: &[u8]) -> bool {
+    let mut i = 0;
+    while i + word.len() <= hay.len() {
+        if hay[i..i + word.len()].eq_ignore_ascii_case(word) {
+            let before_ok = i == 0 || !(hay[i - 1].is_ascii_alphanumeric() || hay[i - 1] == b'_');
+            let after = i + word.len();
+            let after_ok = after == hay.len() || !(hay[after].is_ascii_alphanumeric() || hay[after] == b'_');
+            if before_ok && after_ok {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 fn php_strings(text: &str) -> Vec<(usize, usize)> {
@@ -574,20 +669,56 @@ $sql = \"
     }
 
     #[test]
-    fn adjacent_php_strings_share_one_injection_so_the_later_query_is_kept() {
+    fn adjacent_assignments_stay_separate_so_php_before_sql_is_not_injected() {
         let text = r#"
 $a = "SELECT id FROM oms.t WHERE id = 1";
-$b = "SELECT order_from FROM oms.origin_order WHERE party_id = $partyId AND name = 'x'";
+public function getPlatformOrderType($platformOrderId, $partyId)
+{
+    if
+    $b = "SELECT order_from FROM oms.origin_order WHERE party_id = $partyId AND name = 'x'";
+}
+"#;
+        let spans = injection_spans("php", text);
+        assert_eq!(spans.len(), 2, "{spans:?}");
+        let (start, end) = spans[1];
+        assert!(text[start..end].starts_with("SELECT order_from"), "{}", &text[start..end]);
+        let if_at = text.find("\n    if\n").unwrap();
+        assert!(
+            spans.iter().all(|(s, e)| if_at < *s || if_at >= *e),
+            "php before the query was injected: {spans:?}"
+        );
+        let found = marks("php", text);
+        let words: Vec<_> = found.iter().map(|mark| slice(text, mark)).collect();
+        assert!(words.contains(&"SELECT"));
+        assert!(!words.iter().any(|word| *word == "party_id"));
+    }
+
+    #[test]
+    fn a_concatenated_query_still_shares_one_injection() {
+        let text = r#"$sql = "SELECT id FROM oms.t WHERE id = 1"
+    . "SELECT name FROM oms.u WHERE id = 2";
 "#;
         let spans = injection_spans("php", text);
         assert_eq!(spans.len(), 1, "{spans:?}");
         let (start, end) = spans[0];
         assert!(text[start..end].contains("SELECT id"));
-        assert!(text[start..end].contains("party_id"));
-        let found = marks("php", text);
-        let words: Vec<_> = found.iter().map(|mark| slice(text, mark)).collect();
-        assert!(words.contains(&"SELECT"));
-        assert!(!words.iter().any(|word| *word == "party_id"));
+        assert!(text[start..end].contains("SELECT name"));
+    }
+
+    #[test]
+    fn assignment_bridge_merges_only_when_the_budget_requires_it() {
+        let text = r#"
+$a = "SELECT id FROM oms.t WHERE id = 1";
+$b = "SELECT name FROM oms.u WHERE id = 2";
+"#;
+        assert_eq!(injection_spans("php", text).len(), 2, "two statements fit under the budget");
+        let many = (0..40)
+            .map(|i| format!(r#"$q{i} = "SELECT id FROM oms.t{i} WHERE id = 1";"#))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let spans = injection_spans("php", &many);
+        assert!(spans.len() <= MAX_INJECTIONS, "{}", spans.len());
+        assert!(spans.len() < 40, "assignment bridges should pack the file");
     }
 
     #[test]
@@ -617,7 +748,7 @@ $name = \"select this label\";
 
     #[test]
     fn laneige_platform_order_sql_is_coloured_in_the_file() {
-        let text = include_str!("../../../library/Laneige/LaneigeOmsBrandLib.php");
+        let text = include_str!("../../../omsbrand/library/Laneige/LaneigeOmsBrandLib.php");
         let needle = "SELECT order_from FROM oms.origin_order";
         let at = text.find(needle).expect("sql missing");
         let spans = injection_spans("php", text);
@@ -627,13 +758,18 @@ $name = \"select this label\";
             .expect("sql not injected");
         let (start, end) = spans[index];
         assert!(
+            text[start..end].starts_with("SELECT order_from"),
+            "php before the query was injected: {}",
+            &text[start..end.min(start + 80)]
+        );
+        assert!(
             text[start..end].contains("MANUAL"),
             "truncated span {}",
             &text[start..end]
         );
         assert!(
-            index < 32,
-            "injection {index} of {} is past the 32 documents the host keeps",
+            index < MAX_INJECTIONS,
+            "injection {index} of {} is past the {MAX_INJECTIONS} documents the host keeps",
             spans.len()
         );
         let found = marks("php", text);

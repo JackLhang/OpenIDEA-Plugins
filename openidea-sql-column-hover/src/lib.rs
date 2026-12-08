@@ -143,7 +143,13 @@ impl Providers for SqlColumnHover {
         if self.catalog.is_empty() {
             return Vec::new();
         }
-        complete::items(&doc.text, at.line, at.character, &self.catalog)
+        complete::items(
+            &doc.text,
+            at.line,
+            at.character,
+            &self.catalog,
+            language.eq_ignore_ascii_case("php"),
+        )
     }
 }
 

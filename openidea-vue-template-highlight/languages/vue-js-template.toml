@@ -1,0 +1,7 @@
+id = "vue-js-template"
+name = "Vue JS Template"
+# Same highlighter as HTML files, and no language server: Vue directives
+# (`v-model`, `@click`, `:prop`) stay coloured instead of being reported as
+# invalid HTML attributes.
+ui-mode = "HTML"
+tree-sitter = "html"

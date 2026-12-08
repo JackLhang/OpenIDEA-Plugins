@@ -1,0 +1,21 @@
+id = "omsbrand.vue-template-highlight"
+name = "Vue 模板高亮"
+version = "0.1.0"
+description = "在 JavaScript / TypeScript 里把 Vue 的 template 字符串按 HTML 高亮，和 PhpStorm 里的 template 属性一样。"
+license = "Apache-2.0"
+categories = ["languages"]
+engines.openidea = "^1.4"
+wasm = "dist/plugin.wasm"
+activation = [
+  "on-language:javascript",
+  "on-language:typescript",
+  "on-language:javascriptreact",
+  "on-language:typescriptreact",
+]
+
+[[contributes.languages]]
+path = "languages/vue-js-template.toml"
+
+[[contributes.providers]]
+kinds = ["injections"]
+languages = ["javascript", "typescript", "javascriptreact", "typescriptreact"]
