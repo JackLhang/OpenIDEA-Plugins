@@ -1,0 +1,63 @@
+openidea-sql-column-hover/src/lib.rs
+  s_b6cf88f2e15499::t_f417fee39e0424 146-152
+openidea-sql-highlight/src/paint.rs
+  s_b6cf88f2e15499::t_5836a66a3c5723 141,143,145-146
+  s_b6cf88f2e15499::t_6f2d4a4d0f5648 140,709-723
+  s_b6cf88f2e15499::t_936902429c1526 156-159,182,185
+  s_b6cf88f2e15499::t_a171c0b8fab4ca 125,186-198
+  s_b6cf88f2e15499::t_c8534d9f31b0ea 697,700-704,706-707
+  s_b6cf88f2e15499::t_c08237bbdf9b21 698-699,705
+  s_b6cf88f2e15499::t_eb93ddf11091d9 78,80,82-95,101,113-123,126-127
+  s_b6cf88f2e15499::t_107c16e09ee626 696,708
+  s_b6cf88f2e15499::t_616b156f19ca6d 771-772
+  s_b6cf88f2e15499::t_06d3a879ce4feb 672,675-679,682-689,760
+  s_b6cf88f2e15499::t_ea70ca7da35678 751
+  s_b6cf88f2e15499::t_861e0a0382c422 761-764
+  s_b6cf88f2e15499::t_47d8ba52dd856e 59-62,70-73,79,81,124,128-134,136,139,142,144,147-155,160-171,174-181,183-184
+openidea-sql-column-hover/src/complete.rs
+  s_b6cf88f2e15499::t_3df9416d126cad 216,246,254,262,270
+  s_b6cf88f2e15499::t_f1804dd9612101 8-11,271
+  s_b6cf88f2e15499::t_14d07c555f8c62 35-40
+  s_b6cf88f2e15499::t_3e8f0144284d82 15-21
+  s_b6cf88f2e15499::t_7de9c4a3e34a09 272-299
+openidea-sql-column-hover/src/sql_ref.rs
+  s_b6cf88f2e15499::t_07a11ef09b7c63 323-325,329
+  s_b6cf88f2e15499::t_bdc29c51933e6c 654-699,701-705,756-836,838-839,841-873
+  s_b6cf88f2e15499::t_e5eb8cd5b02ce6 700,706-755
+  s_b6cf88f2e15499::t_a804ba44d65438 837,840
+  s_b6cf88f2e15499::t_7aafd707d7f936 1013-1050
+openidea-sql-column-hover/plugin.toml
+  s_b6cf88f2e15499::t_f29d59e41da34c 3
+openidea-sql-highlight/plugin.toml
+  s_b6cf88f2e15499::t_815f293507882d 3
+openidea-sql-highlight/README.md
+  s_b6cf88f2e15499::t_726042c6b8d161 19
+openidea-sql-column-hover_old/src/catalog.rs
+  s_dacae28cbcff10::t_9fa4781b6fa94d 1-387
+openidea-sql-column-hover_old/src/ddl.rs
+  s_dacae28cbcff10::t_c0c793d30d46ae 1-430
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "45a1458b1e79fd5a587628a65e0cb74229e80191",
+  "prompts": {},
+  "sessions": {
+    "s_b6cf88f2e15499": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "69692bd4-40d1-4149-941b-97553727a683",
+        "model": "auto-smart"
+      },
+      "human_author": "LQAD\\hlliu1 <hlliu1@leqee.com>"
+    },
+    "s_dacae28cbcff10": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "1fb6e680-2a36-4a90-8ca7-23b641017cfe",
+        "model": "auto-smart"
+      },
+      "human_author": "LQAD\\hlliu1 <hlliu1@leqee.com>"
+    }
+  }
+}
