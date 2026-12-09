@@ -1,0 +1,40 @@
+openidea-sql-highlight/README.md
+  s_b6cf88f2e15499::t_6b97227bf27a3e 10-17
+  s_b6cf88f2e15499::t_08d5a4a15e7d58 3,5,18
+openidea-sql-highlight/Cargo.toml
+  s_b6cf88f2e15499::t_7f2c5d5e1140d9 15
+openidea-sql-highlight/plugin.toml
+  s_b6cf88f2e15499::t_152c061680a24e 11-13,15
+  s_b6cf88f2e15499::t_ba8fe53d9d0a2a 3-4,7
+openidea-sql-highlight/src/lib.rs
+  s_b6cf88f2e15499::t_88b65275e0d185 1,6,9,15,82-94,100,102-105,107-108,114-116,118-122
+  s_b6cf88f2e15499::t_b5cc37bbcb546e 7-8,13,17-21,41,47-55,95-99,101,106,109-113,117
+  s_b6cf88f2e15499::t_96d885a48202e8 14
+  s_b6cf88f2e15499::t_82069e8205df4d 16
+openidea-sql-highlight/src/paint.rs
+  s_b6cf88f2e15499::t_c057784e00b358 53-59,61-66,68-72,74-88,463
+  s_b6cf88f2e15499::t_65410e06fbfadb 73
+  s_b6cf88f2e15499::t_6bcbbbe1e40aae 327,351-356,375,408,432,446-448,452-462
+  s_b6cf88f2e15499::t_9c1e5fb029d921 12-15
+  s_b6cf88f2e15499::t_2baa6eb2514ba9 45,60,67
+  s_b6cf88f2e15499::t_09263bd5cb94cc 731-743
+  s_b6cf88f2e15499::t_3103d9f46d4fdf 744-761
+openidea-sql-highlight/Cargo.lock
+  s_b6cf88f2e15499::t_c10abaabc70b2b 100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca1dd3290a7cf5700cac36907b74b2adc775fff1",
+  "prompts": {},
+  "sessions": {
+    "s_b6cf88f2e15499": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "69692bd4-40d1-4149-941b-97553727a683",
+        "model": "auto-smart"
+      },
+      "human_author": "LQAD\\hlliu1 <hlliu1@leqee.com>"
+    }
+  }
+}
