@@ -1,11 +1,20 @@
 # SQL 着色
 
-OpenIDEA 插件。PHP 字符串里识别出的 SQL 会注入为 `sql`，由 sqls 着色并提供补全、悬停。`.sql` 文件本身就是 SQL，不再注入。
+OpenIDEA 插件。PHP 字符串里识别出的 SQL 会注入为 `sql`，由 sqls 着色并提供补全。`.sql` 文件本身就是 SQL，不再注入。
 
-插件自己再标两层颜色：
+平时两层颜色：
 
 - 关键字用深色主题里的蓝色（函数声明色）
 - 表名用深色主题里的紫色（属性色，#c77dbb），盖在字符串的绿色上面
+
+鼠标悬停在某段 SQL 上时，按 PhpStorm Light 配色重绘这段（需 OpenIDEA ≥ 0.1.53 / API 1.17）：
+
+- 关键字 `#0000ff`
+- 表名 / schema `#b4530b`
+- 列名 / 别名 `#0070c1`
+- 字符串 `#a31515`
+
+移开后恢复平时着色。
 
 别名、列名和字符串里的文字保持原样。`FROM oms.order_after_sale oas` 里，`oms` 和 `order_after_sale` 是表名，`oas` 不是。
 

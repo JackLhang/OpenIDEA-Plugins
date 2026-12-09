@@ -9,6 +9,10 @@
 pub enum Kind {
     Keyword,
     Table,
+    /// Column / alias / other identifier (PhpStorm light-blue).
+    Ident,
+    /// SQL string literal including quotes (PhpStorm maroon).
+    String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,10 +42,46 @@ enum Word {
 pub fn marks(language: &str, text: &str) -> Vec<Mark> {
     let mut out = Vec::new();
     for (start, end) in sql_spans(language, text) {
-        paint(&text[start..end], start, &mut out);
+        paint(&text[start..end], start, &mut out, false);
         if out.len() >= 60_000 {
             break;
         }
+    }
+    out
+}
+
+/// SQL span that contains `at`, if any.
+pub fn sql_at(language: &str, text: &str, at: usize) -> Option<(usize, usize)> {
+    sql_spans(language, text)
+        .into_iter()
+        .find(|(start, end)| *start <= at && at < *end)
+}
+
+/// Hover marks inside one SQL span (keywords, tables, idents, strings).
+pub fn marks_in(language: &str, text: &str, span: (usize, usize)) -> Vec<Mark> {
+    let (start, end) = span;
+    if start >= end || end > text.len() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    paint(&text[start..end], start, &mut out, true);
+    let _ = language;
+    out
+}
+
+/// Split `[start, end)` into per-line byte ranges (decorations prefer one line).
+#[cfg(test)]
+pub fn line_slices(text: &str, start: usize, end: usize) -> Vec<(usize, usize)> {
+    let end = end.min(text.len());
+    let start = start.min(end);
+    let mut out = Vec::new();
+    let mut i = start;
+    while i < end {
+        let line_end = text[i..end].find('\n').map(|n| i + n).unwrap_or(end);
+        if line_end > i {
+            out.push((i, line_end));
+        }
+        i = if line_end < end { line_end + 1 } else { end };
     }
     out
 }
@@ -284,7 +324,7 @@ fn has_word(text: &str, words: &[&str]) -> bool {
     false
 }
 
-fn paint(sql: &str, base: usize, out: &mut Vec<Mark>) {
+fn paint(sql: &str, base: usize, out: &mut Vec<Mark>, rich: bool) {
     let bytes = sql.as_bytes();
     let mut i = 0;
     let mut mode = Mode::Normal;
@@ -308,7 +348,12 @@ fn paint(sql: &str, base: usize, out: &mut Vec<Mark>) {
             continue;
         }
         if ch == b'\'' || ch == b'"' {
-            i = quoted(bytes, i, ch).0;
+            let quote_at = i;
+            let (end, _) = quoted(bytes, i, ch);
+            if rich {
+                push(out, base + quote_at, base + end, Kind::String);
+            }
+            i = end;
             mode = if mode == Mode::WantTable {
                 mode
             } else {
@@ -327,7 +372,7 @@ fn paint(sql: &str, base: usize, out: &mut Vec<Mark>) {
         }
         if ch == b'`' {
             if let Some((start, end, next)) = backtick(bytes, i) {
-                i = take_name(sql, base, start, end, next, &mut mode, out);
+                i = take_name(sql, base, start, end, next, &mut mode, out, rich);
                 continue;
             }
         }
@@ -360,7 +405,7 @@ fn paint(sql: &str, base: usize, out: &mut Vec<Mark>) {
                         }
                     }
                 }
-                None => i = take_name(sql, base, start, i, i, &mut mode, out),
+                None => i = take_name(sql, base, start, i, i, &mut mode, out, rich),
             }
             continue;
         }
@@ -384,6 +429,7 @@ fn take_name(
     next: usize,
     mode: &mut Mode,
     out: &mut Vec<Mark>,
+    rich: bool,
 ) -> usize {
     match *mode {
         Mode::WantTable => {
@@ -397,10 +443,24 @@ fn take_name(
             next
         }
         Mode::SkipAlias => {
+            if rich {
+                push(out, base + start, base + end, Kind::Ident);
+            }
             *mode = Mode::AfterTable;
             next
         }
-        _ => next,
+        _ => {
+            if !rich {
+                return next;
+            }
+            push(out, base + start, base + end, Kind::Ident);
+            let mut at = end;
+            while let Some((more_start, more_end, after)) = dotted_name(sql.as_bytes(), at) {
+                push(out, base + more_start, base + more_end, Kind::Ident);
+                at = after;
+            }
+            at
+        }
     }
 }
 
@@ -666,6 +726,37 @@ $sql = \"
         let text = "$name = \"select this label\";\n";
         assert!(marks("php", text).is_empty());
         assert!(injection_spans("php", text).is_empty());
+    }
+
+    #[test]
+    fn sql_at_finds_the_query_under_the_caret() {
+        let text = "$sql = \"SELECT id FROM oms.t WHERE id = 1\";\n";
+        let inside = text.find("FROM").unwrap();
+        let span = sql_at("php", text, inside).expect("sql");
+        assert!(text[span.0..span.1].starts_with("SELECT"));
+        assert!(sql_at("php", text, text.find('$').unwrap()).is_none());
+        let marks = marks_in("php", text, span);
+        assert!(marks.iter().any(|m| &text[m.start..m.end] == "SELECT"));
+        assert_eq!(line_slices("a\nbc\n", 0, 5), vec![(0, 1), (2, 4)]);
+    }
+
+    #[test]
+    fn hover_marks_match_phpstorm_token_kinds() {
+        let text = r#"SELECT blso.name FROM oms.shop s WHERE s.id = 'EXSO'"#;
+        let span = (0, text.len());
+        let found: Vec<_> = marks_in("sql", text, span)
+            .into_iter()
+            .map(|m| (&text[m.start..m.end], m.kind))
+            .collect();
+        assert!(found.contains(&("SELECT", Kind::Keyword)));
+        assert!(found.contains(&("FROM", Kind::Keyword)));
+        assert!(found.contains(&("WHERE", Kind::Keyword)));
+        assert!(found.contains(&("oms", Kind::Table)));
+        assert!(found.contains(&("shop", Kind::Table)));
+        assert!(found.contains(&("blso", Kind::Ident)));
+        assert!(found.contains(&("name", Kind::Ident)));
+        assert!(found.contains(&("s", Kind::Ident)));
+        assert!(found.contains(&("'EXSO'", Kind::String)));
     }
 
     #[test]

@@ -12,7 +12,7 @@ name = "plugin"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-openidea-plugin = { git = "https://github.com/l0ng-ai/openidea", tag = "v0.1.49" }
+openidea-plugin = { git = "https://github.com/l0ng-ai/openidea", tag = "v0.1.53" }
 
 [profile.release]
 opt-level = "s"

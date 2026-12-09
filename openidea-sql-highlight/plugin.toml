@@ -1,13 +1,16 @@
 id = "omsbrand.sql-highlight"
 name = "SQL 着色"
-version = "0.1.2"
-description = "把 PHP 字符串里的 SQL 注入为 SQL，交给 sqls。关键字着蓝色，表名着属性紫色。"
+version = "0.1.4"
+description = "PHP 字符串里的 SQL 注入给 sqls。鼠标悬停时按 PhpStorm 配色显示：关键字蓝、表名棕、标识符浅蓝、字符串酒红。"
 license = "Apache-2.0"
 categories = ["tools"]
-engines.openidea = "^1.4"
+engines.openidea = "^1.17"
 wasm = "dist/plugin.wasm"
 activation = ["on-language:php", "on-language:sql"]
 
+[capabilities]
+required = ["project.read"]
+
 [[contributes.providers]]
-kinds = ["semantic-tokens", "injections"]
+kinds = ["semantic-tokens", "injections", "hover"]
 languages = ["php", "sql"]
